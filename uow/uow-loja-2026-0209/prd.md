@@ -48,6 +48,18 @@ passaram pela squad de agentes.
 Custo e esforço: **[SIMULAÇÃO · Liderança]** "Cabe no orçamento da squad." Com isso, a mudança fica dentro do que Produto
 pode decidir. As pendências sobre a mensagem de dois limites, o custo e quem desliga a mudança ficam respondidas.
 
+### Decisão de 02/12/2026, depois do primeiro deploy
+A fatia 1 (API) chegou à produção com a flag desligada. O PO escolheu a opção "b" com a frase "vamos com a b, pode usar a
+proposta da DEC-11". A decisão não passou pela squad de agentes e **ajusta a DEC-08**.
+
+| ID | Decisão | Quem |
+| --- | --- | --- |
+| DEC-11 | No piloto, a flag liga quando a tela estiver pronta; carrinho misto e antifraude seguem depois, por fatias próprias | Pessoa de Produto |
+
+Risco aceito com a DEC-11: com a flag ligada, um carrinho com HospedaMais e outro gift card ainda não confere o outro
+gift card contra o limite comum (CA-13 e CA-14), e o bloqueio da análise antifraude ainda não tem tratamento próprio
+(CA-17). Esses critérios continuam valendo e entram pelas fatias 3 e 4.
+
 ## Critérios de aceite
 Em `limites-hospedamais.feature` (18 cenários). Cada cenário cita a decisão ou a regra de origem.
 CA-01 a CA-17 vêm da squad. O CA-18 foi escrito fora da squad, a partir da DEC-09.
