@@ -117,6 +117,21 @@ fatias:
     caminhos: [site/, tests/]
     referencias: [adr/telas/escolha.jpg, adr/telas/carrinho.jpg, adr/telas/carrinho-hoje.jpg]
     depende_de: [2a-tela]
+  - id: 2d-api-texto
+    componente: checkout-api
+    o_que: "Concordância da mensagem de bloqueio por unidades: 'ainda cabe 1 unidade' (hoje: 'ainda cabem 1 unidade')"
+    criterios: [CA-09]
+    flag: limite-proprio-hospedamais
+    caminhos: [src/checkout/limits.py, tests/]
+    depende_de: []
+  - id: 2e-tela-acabamento
+    componente: loja-web
+    o_que: "Clique duplo e resposta velha não mudam o carrinho; a ilustração segue a tela de referência"
+    criterios: [CA-07, CA-08, CA-09]
+    flag: limite-proprio-hospedamais
+    caminhos: [site/, tests/]
+    referencias: [adr/telas/escolha.jpg, adr/telas/carrinho.jpg]
+    depende_de: [2c-visual]
 ```
 
 ### 2a · Tela (loja-web)
@@ -244,6 +259,38 @@ arredondados. Sem dependência nova além de, no máximo, uma fonte do Google Fo
 4. G4 só do `loja-web` (deploy; nenhuma flag muda), aprovado pelo dono do serviço, e o deploy.
 
 **Reversão:** um G4 com o artefato da 2a, que está em produção hoje (`sha256:5917614b…`).
+
+## Fatias 2d e 2e · acabamento antes da gravação (G2 incremental)
+
+A tela e a API estão em produção com a flag ligada. Três defeitos aparecem para quem usa, e as revisões da 2a e da 2c os
+apontaram. Nenhum muda regra de limite.
+
+### 2d · Texto da API (checkout-api)
+
+Na mensagem de bloqueio por unidades, o verbo concorda com o número: "ainda cabe 1 unidade" e "ainda cabem 2 unidades".
+Com 0, "não cabe mais nenhuma unidade". Só `src/checkout/limits.py` e os testes; as outras mensagens ficam como estão.
+
+### 2e · Acabamento da tela (loja-web)
+
+1. **Clique duplo (CA-07 a CA-09).** Enquanto a consulta à API não volta, "Adicionar" e o "+" do carrinho ficam
+   desabilitados. Um segundo clique não adiciona de novo, e o item nunca passa do limite por isso.
+2. **Resposta velha.** Se o cliente de demonstração mudar durante uma consulta, a resposta da consulta anterior é
+   descartada e não muda a tela nem o carrinho do cliente novo.
+3. **Ilustração.** A casa do cartão segue `adr/telas/escolha.jpg`: maior, à esquerda do centro e encostada no sol.
+4. **Fora da tela de celular.** No computador, o fundo em volta da coluna usa o verde-escuro do cabeçalho, sem branco
+   liso.
+
+### Decisões do PO registradas aqui (revisão da 2c)
+
+- **Qual limite restringe, no carrinho:** fica pela comparação "Neste pedido, restam R$ Y. No mês, restam R$ Z." O menor
+  dos dois é o que restringe; a tela não precisa nomear.
+- **"gift cards"** no título da caixa do carrinho ("Você ainda pode adicionar R$ X e N gift cards") é o texto aprovado,
+  como no texto original da Ideia C.
+
+### Verificação e ordem
+
+Testes antes do código, em sessões separadas. A 2e compara capturas com as telas de referência (revisor visual). G3 de
+cada fatia com missiodev e PedroLeale; um G4 com os dois componentes, só deploy (a flag não muda).
 
 ## Aprovação
 
