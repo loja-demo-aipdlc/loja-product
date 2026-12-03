@@ -109,6 +109,14 @@ fatias:
     flag: limite-proprio-hospedamais
     caminhos: [src/checkout/app.py, tests/test_cors.py, tests/test_app.py]
     depende_de: []
+  - id: 2c-visual
+    componente: loja-web
+    o_que: "A tela de escolha e o carrinho seguem as telas de referência do G1 (adr/telas), sem mudar o comportamento da 2a"
+    criterios: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-09]
+    flag: limite-proprio-hospedamais
+    caminhos: [site/, tests/]
+    referencias: [adr/telas/escolha.jpg, adr/telas/carrinho.jpg, adr/telas/carrinho-hoje.jpg]
+    depende_de: [2a-tela]
 ```
 
 ### 2a · Tela (loja-web)
@@ -174,6 +182,68 @@ desligada, e só confere que não há cabeçalho de CORS.
 - **CORS errado:** a tela não consegue chamar a API e mostra "não foi possível consultar o saldo". Nenhuma compra muda.
 - **Primeiro deploy da tela:** o `deploy.yml` do `loja-web` nunca rodou. Se o teste depois da troca falhar, o origin
   path volta à pasta inicial.
+
+## Fatia 2c · visual da tela (G2 incremental)
+
+**Por quê.** A tela da 2a está em produção e cumpre CA-01 a CA-09, mas não segue as telas que o PO aprovou no G1. O PRD
+citava as telas só pelo código SHA-256, e o pedido de trabalho não as levou ao agente. A [ADR-0001](adr/0001-telas-de-referencia.md)
+traz as imagens para esta pasta e diz que a tela as segue.
+
+**Componente e caminhos:** `loja-web`, `site/` e `tests/`. Os testes da 2a continuam valendo e não podem ser
+enfraquecidos: o comportamento não muda. A flag continua `limite-proprio-hospedamais`, já ligada em produção. Por isso o
+G4 desta fatia é só deploy do `loja-web`, e a mudança aparece para os clientes assim que o deploy termina.
+
+### O que a tela passa a ter
+
+**Escolha** (`adr/telas/escolha.jpg`), de cima para baixo:
+1. Cabeçalho verde-escuro com "‹ Gift card" e a **ilustração do cartão HospedaMais** (casa, sol e colina, com o valor
+   escolhido no cartão), desenhada no site.
+2. Painel claro, de cantos arredondados, sobreposto ao cabeçalho: título **HospedaMais**; "Valor" com quatro botões
+   (R$ 50, R$ 100, R$ 200, R$ 500; o escolhido em verde); "Quantidade" com os botões − e + (de 1 a 5).
+3. Caixa creme com o saldo do mês: "Neste mês você ainda pode comprar R$ X em HospedaMais", com X vindo da API (CA-01).
+   Quando a API barrar, a mesma caixa mostra a mensagem da API em destaque de alerta (CA-07 a CA-09).
+4. Botão escuro de largura total: "Adicionar" à esquerda e o total (valor × quantidade) à direita.
+
+**Carrinho** (`adr/telas/carrinho.jpg`), aberto depois de um "Adicionar" que a API aceitou:
+1. "‹ Voltar à vitrine", que volta à escolha, e o título **Seu carrinho**.
+2. O item num cartão cinza: miniatura da ilustração, "HospedaMais", "R$ X cada" e os botões − e +. O + pergunta à API
+   antes (como o "Adicionar"); o − sempre pode.
+3. Caixa creme "Você ainda pode adicionar R$ X", e abaixo "Neste pedido, restam R$ Y. No mês, restam R$ Z." (CA-02 a
+   CA-04), com os números da API. Sem espaço restante, a caixa mostra a mensagem da API.
+4. Linha divisória, "Total" e o valor em destaque, e o botão escuro "Ir para o pagamento".
+
+**Exceções às telas, decididas aqui:**
+- **Cliente de demonstração:** uma faixa discreta no topo, acima do cabeçalho, com a lista dos clientes fictícios e
+  o aviso "Cliente de demonstração: não há login". Não está nas telas, mas a demo precisa dela (2a, item 2).
+- **Pagamento fora desta fatia:** "Ir para o pagamento" aparece desabilitado, com a nota "Demonstração: o pagamento não
+  está nesta versão". A compra não é finalizada aqui (2a, item 7).
+- **Tamanho:** as telas são de celular (390 px). No computador, a tela fica numa coluna dessa largura, centralizada.
+- **Falha da API:** continua "não foi possível consultar o saldo agora", na caixa creme, nunca como limite (LAC-02).
+- **Flag desligada:** continua a página de hoje, sem chamar a API.
+
+**Visual:** cores das telas (verde-escuro do cabeçalho e do botão escolhido, creme da caixa de saldo, cinza dos botões
+e do cartão do item, azul-marinho quase preto do botão principal); títulos em fonte geométrica pesada; cantos bem
+arredondados. Sem dependência nova além de, no máximo, uma fonte do Google Fonts.
+
+### Verificação da 2c
+
+- **Testes antes do código**, em sessões separadas. Os testes da 2a continuam passando. Os testes novos cobrem a lógica
+  nova (total, quantidade de 1 a 5, + do carrinho perguntando à API, troca entre escolha e carrinho) em `site/limites.js`
+  ou num módulo novo sem dependências.
+- **Comparação visual:** capturas da tela local em 390 × 844, na escolha (c-mes-1000, R$ 500 × 3) e no carrinho
+  (c-mes-1500 com 3 × R$ 500), lado a lado com as telas-alvo, no PR do G3. O revisor aponta cada diferença que não esteja
+  nas exceções acima.
+- **Depois do deploy:** as mesmas capturas na URL do CloudFront.
+
+### Ordem da 2c
+
+1. Este G2 entra (Tech Lead).
+2. O pedido de trabalho leva as telas (`referencias`). As sessões rodam no clone do `loja-web`.
+3. G3 com missiodev e PedroLeale; um aprovador declara a flag `limite-proprio-hospedamais`. O PO (missiodev) confere as
+   capturas.
+4. G4 só do `loja-web` (deploy; nenhuma flag muda), aprovado pelo dono do serviço, e o deploy.
+
+**Reversão:** um G4 com o artefato da 2a, que está em produção hoje (`sha256:5917614b…`).
 
 ## Aprovação
 
