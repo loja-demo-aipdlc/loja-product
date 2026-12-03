@@ -107,7 +107,7 @@ fatias:
     o_que: "CORS para a origem da tela, só com a flag ligada"
     criterios: []
     flag: limite-proprio-hospedamais
-    caminhos: [src/checkout/app.py, tests/test_app.py]
+    caminhos: [src/checkout/app.py, tests/test_cors.py, tests/test_app.py]
     depende_de: []
 ```
 
@@ -133,7 +133,9 @@ A API é a do ambiente de produção (URL da função, fixa no `site/app.js`). N
 
 ### 2b · CORS (loja-checkout-api)
 
-**Caminhos:** `src/checkout/app.py` e `tests/test_app.py`.
+**Caminhos:** `src/checkout/app.py`, `tests/test_cors.py` (novo) e `tests/test_app.py`. Os testes com a flag ligada ficam em
+`tests/test_cors.py`, que chama o app no processo: o `tests/test_app.py` roda contra a imagem publicada, com a flag
+desligada, e só confere que não há cabeçalho de CORS.
 
 - Com a flag ligada, a API responde ao CORS só para a origem da tela (`https://d7l4qmbm9b7jt.cloudfront.net`), com
   `POST` e `content-type`. Com a flag desligada, nada muda: sem cabeçalho de CORS, como hoje.
