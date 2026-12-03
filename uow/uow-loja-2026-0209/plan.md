@@ -1,6 +1,6 @@
 # Plano (G2) · uow-loja-2026-0209 · Limites próprios do HospedaMais
 
-UoW `feature`, R2, do G1 em loja-product#13. Este plano divide a mudança em quatro fatias e detalha a **fatia 1**. As
+UoW `feature`, R2, do G1 em loja-product#13. Este plano divide a mudança em quatro fatias e detalha a **fatia 1** e, no G2 incremental, a **fatia 2**. As
 outras ganham um G2 incremental quando começarem. Dividir em fatias não muda o escopo: os 18 critérios continuam valendo.
 
 ## Fatias
@@ -8,12 +8,12 @@ outras ganham um G2 incremental quando começarem. Dividir em fatias não muda o
 | # | O que entrega | Critérios | Repositório | Classe |
 | --- | --- | --- | --- | --- |
 | **1** | **API: limites do HospedaMais, quanto ainda cabe e qual limite barrou, com o que fazer** | CA-02 a CA-12, CA-15, CA-16, CA-18 | loja-checkout-api | R2 |
-| 2 | Tela da loja: escolha e carrinho, chamando a API | CA-01, e a exibição de CA-02 a CA-09 | a definir no G2 da fatia | a definir |
+| **2** | **Tela da loja: escolha e carrinho, chamando a API** (G2 incremental abaixo) | CA-01, e a exibição de CA-02 a CA-09 | loja-web e loja-checkout-api | R2 |
 | 3 | Carrinho misto: cada gift card no seu limite | CA-13, CA-14 | loja-checkout-api | R2 |
 | 4 | Bloqueio da análise antifraude sem cara de limite | CA-17 | loja-checkout-api | R2 |
 
-Tudo fica atrás da flag `limite-proprio-hospedamais`, **desligada**. Pela DEC-08, ela só liga depois das quatro fatias,
-quando o cliente puder usar a mudança de ponta a ponta, por um G4 só de flag. Pela DEC-10, quem desliga é o dono do
+Tudo fica atrás da flag `limite-proprio-hospedamais`, **desligada**. Pela DEC-11 (loja-product#16), que ajusta a DEC-08,
+ela liga quando a tela (fatia 2) estiver pronta; as fatias 3 e 4 seguem depois. Pela DEC-10, quem desliga é o dono do
 serviço, também por um G4 só de flag.
 
 ## Fatia 1 · o que muda
@@ -80,6 +80,98 @@ serviço, também por um G4 só de flag.
 - **Unidades e valor estourando juntos** (o CA-18 cobre só dois limites de valor): a proposta é falar das unidades,
   porque diminuir o valor não resolve. Isso fica registrado como decisão do PO, como a DEC-09.
 - **Texto final das mensagens**, que hoje são provisórias.
+
+## Fatia 2 · o que muda (G2 incremental)
+
+A tela da loja, no componente novo `loja-web` (site estático em S3 + CloudFront, deploy pela uow-loja-2026-0210), e o
+que a API precisa para ser chamada por ela. São **duas fatias**, uma por repositório, cada uma com o seu G3. Pela DEC-11,
+a flag liga quando esta fatia estiver pronta, num G4 só para os dois componentes.
+
+### Pedido de trabalho por fatia
+
+Este bloco diz a quem implementa (pessoa ou agente) **em que componente** mexer. O repositório, os caminhos possíveis,
+os donos e a autonomia vêm do catálogo do componente (`loja-policies/catalog`), e não deste plano: o plano não escolhe
+repositório nem permissão.
+
+```yaml
+fatias:
+  - id: 2a-tela
+    componente: loja-web
+    o_que: "Tela de escolha e carrinho do HospedaMais, mostrando o saldo e o que barrou, a partir da API"
+    criterios: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-09]
+    flag: limite-proprio-hospedamais
+    caminhos: [site/, tests/]
+    depende_de: [2b-cors]
+  - id: 2b-cors
+    componente: checkout-api
+    o_que: "CORS para a origem da tela, só com a flag ligada"
+    criterios: []
+    flag: limite-proprio-hospedamais
+    caminhos: [src/checkout/app.py, tests/test_app.py]
+    depende_de: []
+```
+
+### 2a · Tela (loja-web)
+
+**Caminhos:** `site/` e `tests/` (novos: `site/limites.js`, `site/app.js`, `site/estilo.css`; muda `site/index.html`).
+
+1. **Flag pela release.** A tela lê o `/config.json` da release no ar, que o deploy grava com as flags do G4. **Com a
+   flag desligada ou sem `config.json`, a página é a de hoje** e não chama a API.
+2. **Cliente simulado.** Como na fatia 1, o cliente é escolhido numa lista de clientes fictícios (os `customer_id` da
+   tabela de uso do mês), com o aviso "cliente de demonstração". Não há login.
+3. **Escolha (CA-01).** Ao abrir o HospedaMais, a tela chama `POST /carrinho/limites` com o carrinho vazio e mostra o
+   saldo do mês.
+4. **Carrinho (CA-02 a CA-04).** A cada mudança, mostra quanto ainda cabe (valor e unidades) e qual limite restringe.
+5. **Adicionar (CA-07 a CA-09).** Antes de adicionar, a tela pergunta à API com o item em `add`. Se a API barrar, o item
+   não entra, e a tela mostra qual limite foi atingido, o valor dele, quanto resta e o que fazer.
+6. **Textos (CA-05, CA-06).** As mensagens de limite vêm da API, que é o lugar único dos textos (fatia 1). A tela só tem
+   rótulos. Nenhum texto da tela fala de risco, fraude ou análise antifraude, nem promete que a compra será concluída.
+7. **Falha da API.** Erro de rede ou resposta inesperada mostra "não foi possível consultar o saldo agora", **nunca**
+   como limite atingido (é o problema de hoje com o `503`, LAC-02). A compra não é finalizada nesta tela.
+
+A API é a do ambiente de produção (URL da função, fixa no `site/app.js`). Não há segredo no site.
+
+### 2b · CORS (loja-checkout-api)
+
+**Caminhos:** `src/checkout/app.py` e `tests/test_app.py`.
+
+- Com a flag ligada, a API responde ao CORS só para a origem da tela (`https://d7l4qmbm9b7jt.cloudfront.net`), com
+  `POST` e `content-type`. Com a flag desligada, nada muda: sem cabeçalho de CORS, como hoje.
+- **Por que atrás da flag**, e não como fatia separada sem flag (o desenho da etapa web previa R1 sem flag): numa UoW
+  `feature` R2 de squad reduzida, o G3 exige que um aprovador declare a fatia atrás de flag (CORE-36). E, com as duas
+  fatias atrás da mesma flag, o motor recusa um G4 que ligue a flag na tela sem ligar na API ("o plano liga X sem a
+  mudança dela em Y"). É assim que a dependência da tela na API fica conferida, sem regra nova.
+- **Classe:** R2, a da UoW. Pela natureza seria R1, mas o motor não lê a classe por fatia deste plano: um PR sem fatia
+  registrada fica com a classe da UoW, porque a classe só desce por decisão (CORE-12). O quórum R2 já é o que esta squad
+  usa.
+
+### Verificação da fatia 2
+
+- **Testes antes do código**, como na fatia 1: uma sessão escreve os testes, outra o código.
+- **Tela:** a lógica fica em `site/limites.js` (sem dependências), testada com `node --test` a partir das respostas da
+  API em cada critério (CA-01 a CA-09), com o ID no nome do teste. Mais: flag desligada não chama a API; falha da API
+  não aparece como limite; nenhum texto da tela tem as palavras proibidas.
+- **CORS:** teste com a flag ligada (origem da tela recebe o cabeçalho; outra origem não) e desligada (nenhum
+  cabeçalho).
+- **De ponta a ponta, depois do deploy:** a tela no CloudFront com os clientes de CA-01, CA-03 e CA-08.
+- **Limite honesto:** os scripts de CI local dos agentes foram feitos para Python. Para a tela, o CI local usa
+  `node --test` e o rastreio de critérios; a análise estática (SAST) do JavaScript fica de fora nesta fatia.
+
+### Ordem da fatia 2
+
+1. Este G2 entra.
+2. O pedido de trabalho é gerado a partir do bloco acima e do catálogo. Os agentes rodam só no repositório de cada fatia.
+3. G3 da 2b (API) e G3 da 2a (tela), cada um com missiodev e PedroLeale; um aprovador declara a flag
+   `limite-proprio-hospedamais`.
+4. Um G4 só, pelo dono do serviço: deploy da API e primeiro deploy da tela, com a flag **ligada** nos dois (DEC-11).
+
+### Riscos e reversão da fatia 2
+
+- **Desligar a flag (DEC-10)** é um G4 com os dois componentes. Na API é imediato depois do deploy. Na tela, depende da
+  troca do origin path e da invalidação do cache: **alguns minutos**, não instantâneo.
+- **CORS errado:** a tela não consegue chamar a API e mostra "não foi possível consultar o saldo". Nenhuma compra muda.
+- **Primeiro deploy da tela:** o `deploy.yml` do `loja-web` nunca rodou. Se o teste depois da troca falhar, o origin
+  path volta à pasta inicial.
 
 ## Aprovação
 
