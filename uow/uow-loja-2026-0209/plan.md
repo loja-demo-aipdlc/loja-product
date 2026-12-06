@@ -9,7 +9,7 @@ outras ganham um G2 incremental quando começarem. Dividir em fatias não muda o
 | --- | --- | --- | --- | --- |
 | **1** | **API: limites do HospedaMais, quanto ainda cabe e qual limite barrou, com o que fazer** | CA-02 a CA-12, CA-15, CA-16, CA-18 | loja-checkout-api | R2 |
 | **2** | **Tela da loja: escolha e carrinho, chamando a API** (G2 incremental abaixo) | CA-01, e a exibição de CA-02 a CA-09 | loja-web e loja-checkout-api | R2 |
-| 3 | Carrinho misto: cada gift card no seu limite | CA-13, CA-14 | loja-checkout-api | R2 |
+| **3** | **Carrinho misto: cada gift card no seu limite, na API e na tela** (G2 incremental abaixo) | CA-13, CA-14 | loja-checkout-api e loja-web | R2 |
 | 4 | Bloqueio da análise antifraude sem cara de limite | CA-17 | loja-checkout-api | R2 |
 
 Tudo fica atrás da flag `limite-proprio-hospedamais`, **desligada**. Pela DEC-11 (loja-product#16), que ajusta a DEC-08,
@@ -132,6 +132,21 @@ fatias:
     caminhos: [site/, tests/]
     referencias: [adr/telas/escolha.jpg, adr/telas/carrinho.jpg]
     depende_de: [2c-visual]
+  - id: 3a-api-misto
+    componente: checkout-api
+    o_que: "Carrinho misto: o HospedaMais no limite próprio e o RotaJá no limite comum, cada um conferido sem contar o outro"
+    criterios: [CA-13, CA-14]
+    flag: limite-proprio-hospedamais
+    caminhos: [src/checkout/limits.py, src/checkout/app.py, tests/]
+    depende_de: []
+  - id: 3b-tela-misto
+    componente: loja-web
+    o_que: "Vitrine com HospedaMais e RotaJá; o carrinho mostra os dois e diz qual gift card barrou, a partir da API"
+    criterios: [CA-13, CA-14]
+    flag: limite-proprio-hospedamais
+    caminhos: [site/, tests/]
+    referencias: [adr/telas/escolha.jpg, adr/telas/carrinho.jpg]
+    depende_de: [3a-api-misto]
 ```
 
 ### 2a · Tela (loja-web)
@@ -292,6 +307,92 @@ Com 0, "não cabe mais nenhuma unidade". Só `src/checkout/limits.py` e os teste
 Testes antes do código, em sessões separadas. A 2e compara capturas com as telas de referência (revisor visual). G3 de
 cada fatia com missiodev e PedroLeale; um G4 com os dois componentes, só deploy (a flag não muda).
 
+## Fatia 3 · carrinho misto (G2 incremental)
+
+**Por quê.** Pela DEC-11, a flag ligou com a tela, e o PRD registrou o risco aceito: com a flag ligada, um carrinho com
+HospedaMais e outro gift card não confere o outro contra o limite comum (CA-13 e CA-14). Esta fatia fecha esse risco. A
+tela de hoje só vende HospedaMais, então o carrinho misto só aparece para o cliente se a tela também mudar: por isso são
+**duas fatias**, uma por repositório, cada uma com o seu G3, e um G4 só.
+
+**O que este plano lê do PRD, sem decisão nova:**
+- **Limites separados, sem teto combinado** (DEC-06: "cada um segue o seu próprio limite"). A pendência do teto combinado
+  continua com a Prevenção à Fraude. Se ela pedir um teto, é G1 incremental e fatia nova.
+- **O limite comum vale por gift card.** Na demo, o único outro gift card é o RotaJá, então ler o limite comum por gift
+  card ou somando os outros dá o mesmo resultado. A leitura fica registrada aqui para quando houver um terceiro.
+- **A mensagem nova para o RotaJá vale só no carrinho misto.** A pendência sobre o RotaJá comprado sozinho continua com a
+  pessoa de Produto. Na tela, o RotaJá só é vendido com a flag ligada, e então sempre passa por esta rota.
+
+### 3a · API (checkout-api)
+
+**Caminhos:** `src/checkout/limits.py`, `src/checkout/app.py` (se o corpo mudar) e `tests/`.
+
+1. **Limite por SKU.** `hospedamais` segue o limite próprio (5 unidades, R$ 2.000 por pedido e R$ 3.000 por mês). `rotaja`
+   segue o limite comum (2 unidades, R$ 500 por pedido e R$ 1.000 por mês, RN-01 e RN-02). Cada SKU é conferido só com os
+   itens dele: o HospedaMais não conta no limite do RotaJá, e o RotaJá não conta no do HospedaMais (CA-13, CA-14). Um SKU
+   fora dessa tabela continua fora da rota, como hoje.
+2. **Uso do mês simulado do RotaJá:** R$ 0 para todos os clientes de demonstração (CA-13 e CA-14 partem de "o cliente não
+   comprou nada no mês"). Quem apresenta diz que é simulado.
+3. **Contrato compatível com a tela de hoje.** O corpo do pedido não muda (`customer_id`, `items` e `add`, cada item com o
+   `sku`). A resposta ganha:
+   - `sku`: de qual gift card os campos de hoje falam. É o SKU do `add`, quando houver; sem `add`, o `hospedamais`, como hoje;
+   - `por_sku`: para cada gift card do carrinho (e do `add`), quanto ainda cabe, os saldos do pedido e do mês e qual limite
+     restringe.
+   Para um carrinho só de HospedaMais, os campos de hoje continuam com os mesmos valores, e a tela em produção segue
+   funcionando sem mudança.
+4. **Mensagem do RotaJá (CA-14).** O mesmo formato da fatia 1 (qual limite, o valor dele, quanto resta e o que fazer),
+   com o nome do gift card: por exemplo, "Limite de unidades do RotaJá atingido: …". Ela não cita o HospedaMais, não fala
+   de risco, fraude ou análise antifraude e não promete a compra (RN-05). Os textos continuam num só lugar e são
+   provisórios até o PO revisar no G3.
+
+### 3b · Tela (loja-web)
+
+**Caminhos:** `site/` e `tests/`.
+
+1. **Vitrine com dois gift cards.** Na escolha, a pessoa troca entre HospedaMais e RotaJá. O RotaJá tem os valores R$ 50,
+   R$ 100, R$ 200 e R$ 250, uma ilustração própria (estrada e carro, no mesmo estilo do cartão do HospedaMais) e o mesmo
+   leiaute das telas de referência. A quantidade vai de 1 até o limite do gift card escolhido.
+2. **Carrinho com os dois.** Cada item no seu cartão, com o nome do gift card. A caixa de saldo mostra o que ainda cabe
+   de cada gift card do carrinho, a partir de `por_sku`.
+3. **Barrou (CA-14).** Quando a API barra, o item não entra e a tela mostra a mensagem da API, que diz qual gift card e
+   qual limite. Os outros itens do carrinho não mudam.
+4. **Tudo o que já vale continua:** os textos de limite vêm da API, clique duplo e resposta velha não mudam o carrinho,
+   falha da API nunca aparece como limite, e com a flag desligada a página é a de hoje.
+5. **Sem `por_sku` na resposta** (a API de antes da 3a), a tela se comporta como hoje, só com o HospedaMais. Assim a ordem
+   dos deploys não quebra nada.
+
+**Exceção às telas de referência:** não há tela de referência do RotaJá. A tela dele segue o leiaute do HospedaMais, e o PO
+confere as capturas no G3.
+
+### Verificação da fatia 3
+
+- **Testes antes do código, em sessões separadas** (`Session-Role: tests` e `Session-Role: code`). A sessão do código não
+  mexe nos testes ligados a critério: a verificação confere (nível essencial, spec 11.2).
+- **API:** um teste por critério, com o ID no nome (`test_ca_13_…`, `test_ca_14_…`), e um teste de compatibilidade: para
+  um carrinho só de HospedaMais, a resposta dos casos da fatia 1 não muda. Os testes da fatia 1 continuam passando sem
+  alteração.
+- **Tela:** a fixture das respostas da API (`tests/fixtures/checkout-api-carrinho-limites.json`) é gerada de novo com o
+  código da 3a e ganha os casos de CA-13 e CA-14. Testes com `node --test` para a vitrine com dois gift cards, o carrinho
+  misto, o bloqueio do RotaJá e a resposta sem `por_sku`. Capturas em 390 × 844: a escolha do RotaJá e o carrinho de
+  CA-14 (c-mes-0, 3 × R$ 500 de HospedaMais e 2 × R$ 100 de RotaJá, tentando o terceiro RotaJá).
+- **Depois do deploy:** o mesmo caso de CA-14 na URL do CloudFront. É o "depois" da demo.
+
+### Ordem da fatia 3
+
+1. Este G2 entra.
+2. Pedido de trabalho de cada fatia, gerado deste bloco e do catálogo. Primeiro a 3a, porque a fixture da tela sai dela.
+3. G3 da 3a e G3 da 3b, cada um com a aprovação do code owner (missiodev). O PO confere a fidelidade aos critérios e as
+   capturas.
+4. Um G4 com os dois componentes, só deploy (a flag não muda), aprovado pelo dono do serviço.
+
+### Riscos e reversão da fatia 3
+
+- **A flag já está ligada:** a mudança chega aos clientes no deploy. Desligar a flag (DEC-10) volta à página de antes da
+  tela, como em qualquer fatia desta UoW.
+- **Erro na regra do carrinho misto:** a reversão é um G4 com os artefatos que estão em produção hoje (G4 loja-product#24).
+- **Sem mudança de esquema, de dados ou de infraestrutura.**
+
 ## Aprovação
 
-G2 pelo Tech Lead (missiodev). G3 R2 com duas pessoas além do autor, uma delas dona do código.
+G2 pelo Tech Lead (missiodev). G3 R2 com duas pessoas além do autor, uma delas dona do código. Desde a rodada 4 da spec
+(nível essencial, desde 04/12/2026), o G3 R2 fecha com o code owner (missiodev) e uma pessoa independente, que
+pode ser o PO revisando a fidelidade, com testes de sessão separada.
